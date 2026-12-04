@@ -1176,9 +1176,9 @@ export class DevEcoProxy {
      * Non-limit responses are returned untouched; total added latency is capped.
      */
     async retrySessionLimit(response, reFetch, budget) {
-        const MAX_RETRIES = 5;
-        const BASE_DELAY_MS = 2000;
-        const MAX_DELAY_MS = 12000;
+        const MAX_RETRIES = 7;
+        const BASE_DELAY_MS = 5000;
+        const MAX_DELAY_MS = 20000;
         let current = response;
         for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
             if (current.status !== 403) break;
