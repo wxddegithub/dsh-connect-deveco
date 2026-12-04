@@ -50,8 +50,16 @@ const LOGOUT_URL = `http://127.0.0.1:${PROXY_PORT}/v2/logout`;
 const WATCHDOG_MS = 60000;
 const ROUTE_BASE = '/plugins/dsh-connect-deveco';
 
+// Durable explicit-stop marker. Kept in a file (not just memory) so a plugin
+// reload / HMR / DSH restart cannot reset watchdogPaused and resurrect a proxy
+// the user deliberately turned off.
+const DEVECO_STOP_MARKER = path.join(PLUGIN_DIR, '.deveco-stopped');
+function stoppedByUser() { try { return fs.existsSync(DEVECO_STOP_MARKER); } catch { return false; } }
+function markStoppedByUser() { try { fs.writeFileSync(DEVECO_STOP_MARKER, String(Date.now())); } catch {} }
+function clearStoppedByUser() { try { fs.rmSync(DEVECO_STOP_MARKER, { force: true }); } catch {} }
+
 var autoRestarts = 0;
-var watchdogPaused = false;
+var watchdogPaused = stoppedByUser();
 var manualOpInFlight = false;
 var restartInFlight = null;
 
@@ -156,7 +164,11 @@ async function fetchStatus(timeoutMs = 4000) {
       };
     }
   } catch (err) {
-    base = { running: false, logged_in: null, error: String((err && err.message) || err) };
+    var msg = String((err && err.message) || err);
+    var timedOut = !!(err && (err.name === 'TimeoutError' || err.name === 'AbortError')) || /timeout|abort/i.test(msg);
+    // Timeout while inference is busy is NOT proof the proxy stopped: mark it
+    // unreachable so the chip shows 状态未知 instead of a false 已停止.
+    base = { running: false, unreachable: timedOut, logged_in: null, error: msg };
   }
   // Enrich with the truthful account state from the local jwt exp claim.
   var jwt = readJwtExpiry();
@@ -214,6 +226,7 @@ async function waitForRunning(waitMs = 30000) {
 }
 
 async function doStart() {
+  clearStoppedByUser();
   watchdogPaused = false;
   manualOpInFlight = true;
   try {
@@ -230,6 +243,7 @@ async function doStart() {
 }
 
 async function doStop() {
+  markStoppedByUser(); // durable: survives reload so the watchdog stays off
   watchdogPaused = true; // explicit stop → watchdog must not fight the user
   manualOpInFlight = true;
   try {
@@ -246,6 +260,7 @@ async function doStop() {
 }
 
 async function doRestart() {
+  clearStoppedByUser();
   watchdogPaused = false;
   manualOpInFlight = true;
   try {
@@ -527,14 +542,16 @@ export function apply(ctx, config) {
   // suppresses the check, so the watchdog never fights the user.
   ctx.effect(() => {
     const timer = setInterval(() => {
-      if (watchdogPaused || manualOpInFlight || restartInFlight || startInFlight || stopInFlight) {
+      if (watchdogPaused || stoppedByUser() || manualOpInFlight || restartInFlight || startInFlight || stopInFlight) {
         return;
       }
       fetchStatus(3000)
         .then((status) => {
           if (
             !status.running &&
+            !status.unreachable &&
             !watchdogPaused &&
+            !stoppedByUser() &&
             !manualOpInFlight &&
             !restartInFlight &&
             !startInFlight &&

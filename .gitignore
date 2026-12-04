@@ -11,3 +11,4 @@ jwt.json
 node_modules/.cache/
 .DS_Store
 Thumbs.db
+.deveco-stopped

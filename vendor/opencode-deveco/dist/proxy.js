@@ -904,7 +904,7 @@ export class DevEcoProxy {
             // Built inside the try: a synchronous throw here must still reach the
             // finally below, or the slot this turn just took would leak for good.
             const signal = mergeAbortSignals(budget.signal, clientGone.signal);
-            const upstream = await envFetch(upstreamUrl, {
+            const doFetch = () => envFetch(upstreamUrl, {
                 method: "POST",
                 headers,
                 body: bodyInit,
@@ -912,6 +912,7 @@ export class DevEcoProxy {
             }).catch((err) => {
                 throw new Error(`upstream fetch failed: ${String(err)}`);
             });
+            const upstream = await doFetch();
             // If DevEco says our token is bad/refresh needed, try one refresh+retry.
             let responseToPipe = upstream;
             if (upstream.status === 401 && this.session) {
@@ -935,6 +936,10 @@ export class DevEcoProxy {
                     }
                 }
             }
+            // DevEco's per-account new-session limit (403 UserSessionLimitExceeded)
+            // surfaces in DSH as a generic "model overloaded" hard failure. Ride it
+            // out with a short backoff before handing anything back to the client.
+            responseToPipe = await this.retrySessionLimit(responseToPipe, doFetch, budget);
             responseToPipe = await this.annotateLimitError(responseToPipe);
             // `clientGone`, not the merged signal: only a hang-up should demote the
             // log line, while an upstream idle timeout must stay an error.
@@ -1162,6 +1167,43 @@ export class DevEcoProxy {
         finally {
             await finishTurn();
         }
+    }
+    /**
+     * Retry upstream 403s that are really DevEco's per-account new-session rate
+     * limit (UserSessionLimitExceeded / "New session request rate exceeded").
+     * DSH does not retry these and rewrites them into a generic "model overloaded"
+     * error, so a short backoff here turns a hard failure back into a good turn.
+     * Non-limit responses are returned untouched; total added latency is capped.
+     */
+    async retrySessionLimit(response, reFetch, budget) {
+        const MAX_RETRIES = 5;
+        const BASE_DELAY_MS = 2000;
+        const MAX_DELAY_MS = 12000;
+        let current = response;
+        for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+            if (current.status !== 403) break;
+            let isLimit = false;
+            try {
+                const ct = current.headers.get("content-type") ?? "";
+                if (ct.toLowerCase().includes("json")) {
+                    const text = await current.clone().text();
+                    isLimit = text.includes("UserSessionLimitExceeded") ||
+                        /new session request rate exceeded/i.test(text);
+                }
+            } catch { /* undecodable body: treat as non-limit */ }
+            if (!isLimit) break;
+            const delay = Math.min(BASE_DELAY_MS * (attempt + 1), MAX_DELAY_MS);
+            log.warn(`proxy: 403 UserSessionLimitExceeded; retry ${attempt + 1}/${MAX_RETRIES} in ${delay}ms`);
+            await new Promise((r) => setTimeout(r, delay));
+            try { budget?.touch?.(); } catch { /* ignore */ }
+            try {
+                current = await reFetch();
+            } catch (err) {
+                log.warn(`proxy: session-limit retry fetch failed, returning last response: ${String(err)}`);
+                break;
+            }
+        }
+        return current;
     }
     /**
      * Add the channel-limit hint to an over-limit error before it reaches an

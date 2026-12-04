@@ -195,6 +195,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 | 胶囊显示「已停止」 | 点胶囊上的「启动」；若启动失败看 `vendor/opencode-deveco/proxy.log.err` |
 | 模型报 `503 / connect-refused` | 代理未启动或刚重启，DSH 的 acp-proxy 有约 47 秒熔断冷却，稍候或重启 DSH |
 | 点「停止」后代理仍在 | 代理以管理员权限运行时普通停止会失败，插件已用 WMI 兜底；仍失败请手动结束 `node.exe` |
+| 点「停止」后代理又自动重启 | v1.1.2 起「停止」会写入持久标记（`.deveco-stopped`），即使插件重载或 DSH 更新也不会被看门狗拉起；只有再点「启动」才清除并恢复。旧版请升级 |
+| 胶囊偶尔闪一下「已停止」又恢复 | v1.1.2 起探测超时会显示为「状态未知」而非误报「已停止」，且看门狗不会把探测超时误判为代理退出而错误重启 |
 | 点登录打开的是 VSCode / 网页 URL 被截断 | 旧版用 `cmd /c start`，URL 中的 `&` 被当成命令分隔符。请升级到本版（直接调用 msedge.exe/chrome.exe） |
 | 登录页点「允许」没反应 | 多半是授权 URL 缺了 `appid`/`code` 参数（同上），确认浏览器地址栏是完整 URL |
 | 设置页右侧空白 | 客户端代码需页面加载时注册，按 F5 刷新；或看浏览器控制台是否有 slot 注册错误 |
@@ -202,7 +204,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 
 ## 稳定性说明
 
-本地代理由一个守护进程（`dist/daemon.js`）监督，意外退出会自动拉起；本插件再加一层 60 秒看门狗作为兜底。实践中仍可能遇到上游服务过载（例如 DevEco 自带的「Built-in model service is currently overloaded」）或授权过期——这类情况重启代理或重新登录通常可恢复。本插件**不保证**上游服务的稳定性，也不改变华为账号的额度与频率限制。
+本地代理由一个守护进程（`dist/daemon.js`）监督，意外退出会自动拉起；本插件再加一层 60 秒看门狗作为兜底。v1.1.2 起有两点改进：
+
+- **持久停止**：点「停止」会写入标记文件，看门狗和插件重载都会尊重它，代理不会被意外拉起；只有点「启动」才清除标记并恢复。
+- **过载自动重试**：上游偶发 `403 UserSessionLimitExceeded`（新建会话过快，DSH 会显示为「Built-in model service is currently overloaded」）时，vendored 代理会自动做最多 5 次递增退避重试（2/4/6/8/10 秒），多数瞬时 403 会被吸收；若持续高频新建会话仍会碰到账号级频率上限，稍候再试即可。
+
+实践中仍可能遇到上游服务真正的过载或授权过期——这类情况重启代理或重新登录通常可恢复。本插件**不保证**上游服务的稳定性，也不改变华为账号的额度与频率限制。
 
 ## 免责声明
 
