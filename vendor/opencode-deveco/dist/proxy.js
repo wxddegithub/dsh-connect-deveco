@@ -635,6 +635,7 @@ export class DevEcoProxy {
                 return this.json(res, 200, {
                     logged_in: loggedIn,
                     user: this.session?.userInfo?.userName ?? null,
+                    real_name: this.session?.userInfo?.isRealName ?? null,
                     expires_in_ms: this.session ? Math.max(0, this.session.expiresAt - Date.now()) : 0,
                 });
             }
@@ -733,6 +734,12 @@ export class DevEcoProxy {
      * kept in step when it does.
      */
     async realNameRefusal(accessToken) {
+        // The real-name pre-check is advisory only: the DevEco upstream is the
+        // authority, and an account can hold a working entitlement while its JWT
+        // still reports realName=false (which produced a false 403 here). Opt
+        // back into the local pre-check with DEVECO_REALNAME_GATE=on.
+        if ((process.env.DEVECO_REALNAME_GATE ?? "off").toLowerCase() !== "on")
+            return null;
         const userInfo = this.session?.userInfo;
         if (!userInfo || userInfo.isRealName)
             return null;

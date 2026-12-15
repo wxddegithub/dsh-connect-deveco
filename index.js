@@ -458,7 +458,8 @@ const devecoProxyTool = {
     'action=restart: stop and relaunch — fixes most 503 / connect-refused errors. ' +
     'action=login: open the Huawei OAuth login page in the browser. ' +
     'action=logout: sign out, clearing the stored Huawei credentials (proxy stays running). ' +
-    'status also reports auth_state (valid|expired|logged_out|unknown) and auth_expiry_at.',
+    'status also reports auth_state (valid|expired|logged_out|unknown) and auth_expiry_at, ' +
+    'plus real_name (the HUAWEI real-name flag; the proxy no longer blocks on it by default).',
   parameters: {
     type: 'object',
     properties: {

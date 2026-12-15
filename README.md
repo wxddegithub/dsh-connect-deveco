@@ -104,7 +104,7 @@ dsh-connect-deveco/
 - 华为账号官方帮助（注册流程说明）：<https://consumer.huawei.com/cn/support/content/zh-cn16015270/>
 - 华为账号介绍页：<https://consumer.huawei.com/cn/mobileservices/id/>
 
-常见流程（以官网为准）：进入注册页 → 同意协议 → 手机号或邮箱注册 → 填写验证码 → 补充出生日期等资料。官网说明当前注册地默认为中国，部分操作可能有约 72 小时的账号保护期。基础华为账号注册通常不要求实名；开发者侧是否需要实名认证**待用户自行核对官网**。
+常见流程（以官网为准）：进入注册页 → 同意协议 → 手机号或邮箱注册 → 填写验证码 → 补充出生日期等资料。官网说明当前注册地默认为中国，部分操作可能有约 72 小时的账号保护期。基础华为账号注册通常不要求实名；开发者侧是否需要实名认证**待用户自行核对官网**（实测：`realName=false` 的账号仍可正常调用模型 API，代理默认不再据此拦截，见「常见问题与排障」）。
 
 ### 第 1 步：安装 DevEco Studio（可选但推荐）
 
@@ -187,6 +187,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 | 代理端口 | `17128` | 与 DSH provider 的 `baseURL` 保持一致 |
 | 看门狗周期 | 60 秒 | 检测代理是否存活，异常退出自动拉起 |
 | provider 注册 | bundle 自动 | `cordis.patch.yml` 给 `llm-pi-ai` 补 `deveco`；仅已有自定义 `llm-pi-ai` 配置的高级用户需按 `config/dsh-provider.yml` 手动加一次 |
+| 实名预检 | `off` | 设为 `on` 恢复旧版行为：本地先按 JWT 的 `realName` 拦截请求；默认交给上游判定 |
 
 ## 常见问题与排障
 
@@ -196,6 +197,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 | 模型报 `503 / connect-refused` | 代理未启动或刚重启，DSH 的 acp-proxy 有约 47 秒熔断冷却，稍候或重启 DSH |
 | 点「停止」后代理仍在 | 代理以管理员权限运行时普通停止会失败，插件已用 WMI 兜底；仍失败请手动结束 `node.exe` |
 | 点「停止」后代理又自动重启 | v1.1.2 起「停止」会写入持久标记（`.deveco-stopped`），即使插件重载或 DSH 更新也不会被看门狗拉起；只有再点「启动」才清除并恢复。旧版请升级 |
+| 模型报 `Complete HUAWEI real-name authentication…` 或 `Unable to verify HUAWEI real-name status…` | 本版起默认不再用本地 JWT 的 `realName` 拦截请求（该字段为 `false` 时账号仍可能有模型权限），改由上游判定；需要旧行为时设 `DEVECO_REALNAME_GATE=on`。`GET /v2/status` 新增 `real_name` 字段可查看账号实名标记 |
 | 胶囊偶尔闪一下「已停止」又恢复 | v1.1.2 起探测超时会显示为「状态未知」而非误报「已停止」，且看门狗不会把探测超时误判为代理退出而错误重启 |
 | DSH 升级到 0.3.0-rc.1 后状态面板/启停按钮全部失效（401/状态未知） | 该版本移除了 `requestRejection`，旧插件的手工鉴权调用会抛错。请升级到 v1.1.4+（准入改由框架默认 `auth: 'required'` 处理） |
 | 点登录打开的是 VSCode / 网页 URL 被截断 | 旧版用 `cmd /c start`，URL 中的 `&` 被当成命令分隔符。请升级到本版（直接调用 msedge.exe/chrome.exe） |
