@@ -170,7 +170,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 | `login` | 打开浏览器完成授权（已登录时不会弹窗） |
 | `logout` | 登出并清除本地凭据（代理保持运行） |
 
-也可直接用宿主代理的 HTTP 接口（**仅回环 + DSH 登录态可访问**：每个请求都要经过 DSH 的 `requestRejection` 访问检查，浏览器里其它网页无法调用；端口 `17128`）：
+也可直接用宿主代理的 HTTP 接口（**仅回环 + DSH 登录态可访问**：请求必须经过 DSH 的路由准入认证（v1.1.4 起由框架默认 `auth: 'required'` 处理；旧版本由插件的 `requestRejection` 检查），浏览器里其它网页无法调用；端口 `17128`）：
 
 - `GET  /plugins/dsh-connect-deveco/status`
 - `POST /plugins/dsh-connect-deveco/start`
@@ -197,6 +197,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 | 点「停止」后代理仍在 | 代理以管理员权限运行时普通停止会失败，插件已用 WMI 兜底；仍失败请手动结束 `node.exe` |
 | 点「停止」后代理又自动重启 | v1.1.2 起「停止」会写入持久标记（`.deveco-stopped`），即使插件重载或 DSH 更新也不会被看门狗拉起；只有再点「启动」才清除并恢复。旧版请升级 |
 | 胶囊偶尔闪一下「已停止」又恢复 | v1.1.2 起探测超时会显示为「状态未知」而非误报「已停止」，且看门狗不会把探测超时误判为代理退出而错误重启 |
+| DSH 升级到 0.3.0-rc.1 后状态面板/启停按钮全部失效（401/状态未知） | 该版本移除了 `requestRejection`，旧插件的手工鉴权调用会抛错。请升级到 v1.1.4+（准入改由框架默认 `auth: 'required'` 处理） |
 | 点登录打开的是 VSCode / 网页 URL 被截断 | 旧版用 `cmd /c start`，URL 中的 `&` 被当成命令分隔符。请升级到本版（直接调用 msedge.exe/chrome.exe） |
 | 登录页点「允许」没反应 | 多半是授权 URL 缺了 `appid`/`code` 参数（同上），确认浏览器地址栏是完整 URL |
 | 设置页右侧空白 | 客户端代码需页面加载时注册，按 F5 刷新；或看浏览器控制台是否有 slot 注册错误 |
